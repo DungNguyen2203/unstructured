@@ -2585,3 +2585,31 @@ def test_alternating_table_indents_scan_each_row_a_bounded_number_of_times(size:
     lines = ["- a", "", "  para"] + [Row("  x | y"), Row("   x | y")] * size
     md._NestedListIndenter(parser, finder).run(lines)
     assert scans <= 6 * len(lines)
+
+
+@pytest.mark.parametrize(
+    "continuation",
+    ["text\n===", "text\n--", "-    -    -", "*    *    *", "    ---", "text\n    * * *"],
+)
+def test_lazy_quote_continuation_does_not_open_outer_item(continuation: str):
+    prefix = f"> Note\n{continuation}\n- a\n\n"
+
+    def structure(indent: str):
+        elements = partition_md(text=prefix + indent + "more about a", languages=[""])
+        return [(e.text, e.category, e.metadata.parent_id) for e in elements]
+
+    # The apparent item is still quoted, so two spaces cannot turn the next paragraph into code.
+    assert structure("  ") == structure("")
+
+
+@pytest.mark.parametrize("separator", ["===", "---", "   ---", "text\n---", "text\n-  -  -"])
+def test_real_heading_or_rule_ends_quote_before_item(separator: str):
+    elements = partition_md(text=f"> Note\n{separator}\n- a\n\n  more about a", languages=[""])
+    heading, item, para = elements
+    assert (item.category, item.text) == ("ListItem", "a")
+    assert item.metadata.parent_id == (heading.id if separator in ("===", "---") else None)
+    assert (para.category, para.text, para.metadata.parent_id) == (
+        "UncategorizedText",
+        "more about a",
+        item.id,
+    )

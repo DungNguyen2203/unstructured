@@ -8,7 +8,7 @@ from typing import IO, Any, NamedTuple, Optional
 import markdown
 from markdown import util
 from markdown.blockparser import BlockParser
-from markdown.blockprocessors import BlockProcessor, OListProcessor, ReferenceProcessor
+from markdown.blockprocessors import BlockProcessor, HRProcessor, OListProcessor, ReferenceProcessor
 from markdown.extensions import Extension
 from markdown.extensions.tables import TableProcessor
 from markdown.inlinepatterns import InlineProcessor
@@ -579,8 +579,19 @@ class _NestedListIndenter(Preprocessor):
                 is_after_blank = True
             if boundary:
                 refused_list = False
-                # -- Python-Markdown only recognizes hash headings at column zero.
-                if is_rule or (column == 0 and not text.startswith(">")):
+                # A setext underline must be the second line of the emitted block.
+                # A rule, unlike an underline, can interrupt a quote on any line,
+                # but only with the indentation and spacing accepted by the parser.
+                if in_quote and (
+                    line.startswith("#")
+                    or (
+                        is_underline
+                        and indented
+                        and indented[-1].strip()
+                        and (len(indented) == 1 or not indented[-2].strip())
+                    )
+                    or (is_rule and HRProcessor.SEARCH_RE.fullmatch(line))
+                ):
                     in_quote = False
             # -- Without a blank line, Python-Markdown keeps a lazy continuation in the
             # -- blockquote. It cannot parent the next block outside the quote.
