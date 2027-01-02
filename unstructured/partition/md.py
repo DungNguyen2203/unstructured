@@ -602,7 +602,8 @@ class _NestedListIndenter(Preprocessor):
             item = None if boundary or in_quote else self.ITEM_RE.match(text)
             # The parser does not split a paragraph inside a list item at a marker.
             # A moved paragraph gets an explicit separator below; an unmoved one does not.
-            if item and in_unmoved_paragraph and not is_after_blank and column >= 4 * len(items):
+            # Use the original content column here, before padding to four spaces.
+            if item and in_unmoved_paragraph and not is_after_blank and column >= items[-1].content:
                 literal_marker = True
                 item = None
             number = int(item["number"]) if item and item["number"] is not None else None

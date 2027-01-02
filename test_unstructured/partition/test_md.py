@@ -2617,9 +2617,13 @@ def test_real_heading_or_rule_ends_quote_before_item(separator: str):
 
 @pytest.mark.parametrize("marker", ["-", "1."])
 @pytest.mark.parametrize("outer", ["-", "1."])
-def test_marker_in_unmoved_item_paragraph_does_not_create_another_level(marker: str, outer: str):
-    indent = " " * (5 + len(marker))
-    text = f"{outer} x\n\n    Notes:\n    {marker} a\n\n{indent}more about a"
+@pytest.mark.parametrize("position", ["margin", "content", "emitted"])
+def test_marker_in_unmoved_item_paragraph_does_not_create_another_level(
+    marker: str, outer: str, position: str
+):
+    column = {"margin": 0, "content": len(outer) + 1, "emitted": 4}[position]
+    indent = " " * (column + len(marker) + 1)
+    text = f"{outer} x\n\n    Notes:\n{' ' * column}{marker} a\n\n{indent}more about a"
     root, notes, tail = partition_md(text=text, languages=[""])
     assert (notes.text, notes.category, notes.metadata.parent_id) == (
         f"Notes: {marker} a",
