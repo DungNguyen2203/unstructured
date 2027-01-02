@@ -389,6 +389,7 @@ class _NestedListIndenter(Preprocessor):
         previous_was_boundary = False
         in_quote = False
         refused_list = False
+        list_after_text = False
         block_end = last_code = -1
         # -- how far to move the lines of the indented code block that the line is in --
         code_shift: int | None = None
@@ -535,6 +536,12 @@ class _NestedListIndenter(Preprocessor):
                 in_quote = True
             elif not text:
                 in_quote = False
+                # The after-text splitter appends an empty paragraph after the list.
+                # Its items can nest within this block, but cannot own the next block.
+                if list_after_text:
+                    items.clear()
+                    list_after_text = False
+                    block_indent = 0
             if not text or i in code_indices or placeholder:
                 if text and column < 4 * len(items):
                     # -- Python-Markdown reads this line outside of the list, which ends the list --
@@ -639,6 +646,8 @@ class _NestedListIndenter(Preprocessor):
                     starts_list = not refused_list
                 if not starts_list:
                     item = None
+                elif not items and not previous_was_boundary:
+                    list_after_text = True
             is_sibling = False
             if item or is_after_blank or boundary:
                 while items and column < items[-1].content:

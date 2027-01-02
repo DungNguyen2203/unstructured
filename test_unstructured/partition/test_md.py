@@ -2663,3 +2663,28 @@ def test_literal_marker_keeps_paragraphs_and_indented_code_at_the_same_list_leve
         ("code", "CodeSnippet"),
     ]
     assert all(e.metadata.parent_id == root.id for e in (notes, first, second, code))
+
+
+@pytest.mark.parametrize("marker", ["-", "1."])
+@pytest.mark.parametrize(
+    ("tail", "category", "content", "nested"),
+    [
+        ("\n\n{indent}It is red.", "NarrativeText", "It is red.", False),
+        ("\n\n{indent}- fuji", "ListItem", "fuji", False),
+        ("\n\n{indent}1. fuji", "ListItem", "fuji", False),
+        ("\n{indent}- fuji", "ListItem", "fuji", True),
+        ("\n\n    print(1)", "CodeSnippet", "print(1)", False),
+    ],
+)
+def test_list_split_from_intro_ends_at_blank(
+    marker: str, tail: str, category: str, content: str, nested: bool
+):
+    text = f"Fruit:\n{marker} apple" + tail.format(indent=" " * (len(marker) + 1))
+    intro, apple, last = partition_md(text=text, languages=[""])
+    assert intro.text == "Fruit:"
+    assert (apple.category, apple.text, apple.metadata.parent_id) == ("ListItem", "apple", None)
+    assert (last.category, last.text, last.metadata.parent_id) == (
+        category,
+        content,
+        apple.id if nested else None,
+    )
