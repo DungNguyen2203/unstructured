@@ -2547,3 +2547,41 @@ def test_moved_table_ends_before_outer_text(rows: str, expected: str):
     assert para.metadata.parent_id == owner.id
     assert (table.category, table.text, table.metadata.parent_id) == ("Table", expected, owner.id)
     assert (tail.text, tail.metadata.parent_id) == ("Then run it.", None)
+
+
+@pytest.mark.parametrize("start", ["- a\n\n  para", "- a\n  - b", "1. a\n\n   para"])
+def test_outer_parenthesis_list_after_moved_block(start: str):
+    root, previous, first, second = partition_md(
+        text=f"{start}\n1) first\n2) second", languages=[""]
+    )
+    assert previous.metadata.parent_id == root.id
+    for item, label in ((first, "first"), (second, "second")):
+        assert (item.category, item.text) == ("ListItem", label)
+        assert item.metadata.category_depth == root.metadata.category_depth
+        assert item.metadata.parent_id is None
+
+
+@pytest.mark.parametrize("start", ["- a\n\n  para", "1. a\n\n   para"])
+def test_parenthesized_year_after_moved_paragraph(start: str):
+    root, para = partition_md(text=f"{start}\n2024) It was wet.", languages=[""])
+    assert para.text == "para 2024) It was wet."
+    assert para.metadata.parent_id == root.id
+
+
+@pytest.mark.parametrize("size", [32, 128])
+def test_alternating_table_indents_scan_each_row_a_bounded_number_of_times(size: int):
+    from unstructured.partition import md
+
+    scans = 0
+
+    class Row(str):
+        def strip(self, chars: str | None = None) -> str:
+            nonlocal scans
+            scans += 1
+            return super().strip(chars)
+
+    parser = Markdown(extensions=["tables"])
+    finder = md._CodeLineFinder(parser, set())
+    lines = ["- a", "", "  para"] + [Row("  x | y"), Row("   x | y")] * size
+    md._NestedListIndenter(parser, finder).run(lines)
+    assert scans <= 6 * len(lines)

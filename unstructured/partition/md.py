@@ -399,9 +399,9 @@ class _NestedListIndenter(Preprocessor):
         block_indent = 0
         indented: list[str] = []
 
-        table_shift = table_end = rows_end = 0
-        last_unbordered = -1
-        row_indent = ""
+        table_shift = table_end = 0
+        # Alternating item and outer columns must not evict each other's lookahead.
+        table_scans: dict[int, tuple[int, int]] = {}
         protected_shift = 0
         literal_end = -1
         processors = self.md.parser.blockprocessors
@@ -440,9 +440,10 @@ class _NestedListIndenter(Preprocessor):
                 # Scan the block once and represent any offending suffix by one plain
                 # row, rather than joining the whole suffix for every possible header.
                 # A dedented line ends an item table and cannot invalidate its borders.
-                indent = " " * column if item_table else ""
-                if i >= rows_end or indent != row_indent:
-                    row_indent = indent
+                table_column = column if item_table else 0
+                rows_end, last_unbordered = table_scans.get(table_column, (0, -1))
+                if i >= rows_end:
+                    indent = " " * table_column
                     last_unbordered = -1
                     rows_end = i
                     while (
@@ -453,6 +454,7 @@ class _NestedListIndenter(Preprocessor):
                         if not row.startswith("|") and not TableProcessor.RE_END_BORDER.search(row):
                             last_unbordered = rows_end
                         rows_end += 1
+                    table_scans[table_column] = rows_end, last_unbordered
                 sample = line + "\n" + lines[i + 1]
                 if item_table:
                     sample = text + "\n" + lines[i + 1][column:]
@@ -557,10 +559,21 @@ class _NestedListIndenter(Preprocessor):
                 is_underline and i >= 2 and lines[i - 2].strip() != "" and not indented[-2].strip()
             )
             is_shifted_setext = after_shift and is_underline and i >= 2 and not lines[i - 2].strip()
-            if after_inserted_blank or (
-                after_shift
-                and column == 0
-                and (text.startswith(("#", ">")) or (is_rule and not is_shifted_setext))
+            # Only 1) starts an outer list; a wrapped year like 2024) stays prose.
+            starts_parenthesis_list = (
+                (after_shift or (previous_was_item and is_moved))
+                and line.startswith("1) ")
+                and "parenthesis_olist" in processors
+                and _LIST_START_RE.match(line) is not None
+            )
+            if (
+                after_inserted_blank
+                or starts_parenthesis_list
+                or (
+                    after_shift
+                    and column == 0
+                    and (text.startswith(("#", ">")) or (is_rule and not is_shifted_setext))
+                )
             ):
                 indented.append("")
                 is_after_blank = True
