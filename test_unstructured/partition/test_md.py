@@ -2613,3 +2613,49 @@ def test_real_heading_or_rule_ends_quote_before_item(separator: str):
         "more about a",
         item.id,
     )
+
+
+@pytest.mark.parametrize("marker", ["-", "1."])
+@pytest.mark.parametrize("outer", ["-", "1."])
+def test_marker_in_unmoved_item_paragraph_does_not_create_another_level(marker: str, outer: str):
+    indent = " " * (5 + len(marker))
+    text = f"{outer} x\n\n    Notes:\n    {marker} a\n\n{indent}more about a"
+    root, notes, tail = partition_md(text=text, languages=[""])
+    assert (notes.text, notes.category, notes.metadata.parent_id) == (
+        f"Notes: {marker} a",
+        "UncategorizedText",
+        root.id,
+    )
+    assert (tail.text, tail.category, tail.metadata.parent_id) == (
+        "more about a",
+        "UncategorizedText",
+        root.id,
+    )
+
+
+@pytest.mark.parametrize("marker", ["-", "1."])
+@pytest.mark.parametrize("prefix", ["  Notes:\n  ", "    Notes:\n\n    "])
+def test_real_nested_item_after_paragraph_keeps_its_child(marker: str, prefix: str):
+    indent = " " * (len(prefix.split("\n")[-1]) + len(marker) + 1)
+    text = f"- x\n\n{prefix}{marker} a\n\n{indent}more about a"
+    root, notes, child, tail = partition_md(text=text, languages=[""])
+    assert notes.metadata.parent_id == root.id
+    assert (child.text, child.category, child.metadata.parent_id) == ("a", "ListItem", root.id)
+    assert (tail.text, tail.category, tail.metadata.parent_id) == (
+        "more about a",
+        "UncategorizedText",
+        child.id,
+    )
+
+
+def test_literal_marker_keeps_paragraphs_and_indented_code_at_the_same_list_level():
+    root, notes, first, second, code = partition_md(
+        text="- x\n\n    Notes:\n    - a\n\n      first part\n\n      second part\n\n        code",
+        languages=[""],
+    )
+    assert [(e.text, e.category) for e in (first, second, code)] == [
+        ("first part", "UncategorizedText"),
+        ("second part", "UncategorizedText"),
+        ("code", "CodeSnippet"),
+    ]
+    assert all(e.metadata.parent_id == root.id for e in (notes, first, second, code))

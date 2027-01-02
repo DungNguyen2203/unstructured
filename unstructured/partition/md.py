@@ -395,6 +395,8 @@ class _NestedListIndenter(Preprocessor):
         is_moved = False
         # -- whether it is in a paragraph after the first one of an item, and that one was moved --
         is_moved_text = False
+        in_unmoved_paragraph = False
+        literal_marker = False
         # -- the indentation of the first line since the last blank one, if that line was moved --
         block_indent = 0
         indented: list[str] = []
@@ -461,6 +463,7 @@ class _NestedListIndenter(Preprocessor):
                 if last_unbordered > i + 1:
                     sample += "\nx"
                 if processors["table"].test(etree.Element("div"), sample):
+                    in_unmoved_paragraph = literal_marker = False
                     table_shift = 0
                     if item_table:
                         # Keep the table with its paragraph, not in the paragraph.
@@ -484,6 +487,7 @@ class _NestedListIndenter(Preprocessor):
                 column = len(lines[i - 1])
                 line = " " * column + line
             if text and (i in code_indices or placeholder):
+                in_unmoved_paragraph = literal_marker = False
                 if i in block_starts or placeholder:
                     leaves_item = bool(items) and column < items[-1].content
                     while items and column < items[-1].content:
@@ -596,6 +600,11 @@ class _NestedListIndenter(Preprocessor):
             # -- Without a blank line, Python-Markdown keeps a lazy continuation in the
             # -- blockquote. It cannot parent the next block outside the quote.
             item = None if boundary or in_quote else self.ITEM_RE.match(text)
+            # The parser does not split a paragraph inside a list item at a marker.
+            # A moved paragraph gets an explicit separator below; an unmoved one does not.
+            if item and in_unmoved_paragraph and not is_after_blank and column >= 4 * len(items):
+                literal_marker = True
+                item = None
             number = int(item["number"]) if item and item["number"] is not None else None
             # -- Only a sibling of an ordered item can continue with e.g. "2.".
             # -- Otherwise a wrapped year would lose its digits to list numbering.
@@ -636,12 +645,18 @@ class _NestedListIndenter(Preprocessor):
                     is_sibling = item is not None and previous.marker == column
 
             needed = 4 * len(items)
+            # After a literal marker the next paragraph still belongs to the same
+            # item. Measure code indentation from its emitted level, not the marker.
+            if item or boundary or (is_after_blank and column < needed):
+                in_unmoved_paragraph = literal_marker = False
             if (
                 items
                 and not is_sibling
                 and column >= items[-1].content + 4
+                and (not literal_marker or column >= needed + 4)
                 and (is_after_blank or code_shift is not None)
             ):
+                in_unmoved_paragraph = literal_marker = False
                 if code_shift is None:
                     code_shift = max(0, needed + 4 - column)
                 indented.append(" " * code_shift + line)
@@ -677,6 +692,7 @@ class _NestedListIndenter(Preprocessor):
                     is_moved_text = False
                 elif is_after_blank:
                     is_moved_text = is_moved
+                    in_unmoved_paragraph = bool(items) and not is_moved
                 if is_after_blank:
                     block_indent = needed if is_moved or is_sibling else 0
                 if is_moved:
